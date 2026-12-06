@@ -45,15 +45,23 @@
 ├── notebooks/
 │   ├── 01_read_data.ipynb    # семинар: чтение данных из S3 + fallback
 │   ├── 01_training.ipynb     # baseline: чтение из S3, EDA, обучение, метрики
-│   └── 02_pipeline.ipynb     # sklearn Pipeline, сохранение model.pkl
+│   ├── 02_pipeline.ipynb     # sklearn Pipeline, сохранение model.pkl
+│   └── 03_mlflow.ipynb       # ДЗ2: эксперименты MLflow, сравнение запусков
 ├── src/
 │   ├── .gitkeep              # Python-скрипты — для следующих этапов
 │   ├── evaluate_pipeline.py  # оценка сохранённого Pipeline на тесте
 │   ├── pipeline.py           # построение sklearn Pipeline
 │   ├── read_data.py          # общий модуль чтения данных из S3 / локального CSV
 │   └── train_pipeline.py     # обучение и сохранение model.pkl
-├── tests/
-│   └── .gitkeep              # unit-тесты (pytest) — этап ДЗ2
+├── tests/                    # ДЗ2: unit-тесты (pytest)
+│   ├── conftest.py           # фикстуры: пути, маленький синтетический датасет
+│   ├── test_data.py          # чтение/подготовка данных
+│   ├── test_pipeline.py      # Pipeline: преобразования, предсказания, pickle
+│   └── test_api.py           # POST /predict через FastAPI TestClient
+├── .github/
+│   └── workflows/
+│       └── tests.yml         # ДЗ2: CI — pytest на push и pull_request
+├── app.py                    # ДЗ2: Streamlit-приложение анализа предсказаний
 ├── .gitignore                # исключения окружений, секретов, данных и кэша
 ├── LICENSE                   # лицензия проекта
 ├── MLOps_Проект.pdf          # описание курсового проекта (локально, *.pdf в .gitignore)
@@ -229,7 +237,61 @@ docker compose down
 
 ---
 
-## 7. Зависимости
+## 7. ДЗ2: MLflow, тесты, CI и Streamlit
+
+### 7.1 MLflow
+
+Ноутбук `notebooks/03_mlflow.ipynb` подключает MLflow к обучению Pipeline из ДЗ1:
+
+- логирует гиперпараметры (`n_estimators`, `learning_rate`, `max_depth`);
+- логирует метрики на тестовой выборке (RMSE, MAE, R2);
+- сохраняет обученный Pipeline как артефакт запуска;
+- проводит три запуска с разными параметрами и сравнивает их через `mlflow.search_runs()`.
+
+Эксперименты пишутся в локальную SQLite-базу `mlflow.db` (в `.gitignore`),
+отдельный MLflow-сервер не нужен. Просмотр UI (опционально):
+
+```bash
+mlflow ui --backend-store-uri sqlite:///mlflow.db
+```
+
+### 7.2 Тесты (pytest)
+
+Тесты в `tests/` запускаются локально без обучения на полных данных, без S3 и без Docker
+(используются маленькие синтетические данные и mock-объекты):
+
+- `tests/test_data.py` — подготовка данных и fallback чтения на локальный CSV при ошибке S3;
+- `tests/test_pipeline.py` — преобразования Pipeline, количество предсказаний,
+  сохранение/загрузка `model.pkl` с совпадением предсказаний;
+- `tests/test_api.py` — `POST /predict` через FastAPI `TestClient`.
+
+```bash
+python -m pytest tests/ -v
+```
+
+### 7.3 CI (GitHub Actions)
+
+Workflow `.github/workflows/tests.yml` запускается на каждый `push` и `pull_request`:
+устанавливает Python 3.11 и зависимости из `env/requirements.txt` и выполняет `pytest`.
+CI не требует Docker, S3-секретов, MLflow-сервера или полного обучения модели.
+
+### 7.4 Streamlit
+
+Приложение `app.py` — локальный интерфейс анализа результатов инференса:
+
+- загрузка CSV с предсказаниями (колонка `prediction`/`predicted`/`price` или первая числовая);
+- число объектов, статистики и распределение предсказаний;
+- гистограммы распределений и сравнение базовой и новой выборок
+  (сообщение о смещении распределения при дрейфе);
+- без загруженных файлов работает на демо-данных.
+
+```bash
+streamlit run app.py
+```
+
+---
+
+## 8. Зависимости
 
 Основные библиотеки (полный список в `env/requirements.txt`):
 
