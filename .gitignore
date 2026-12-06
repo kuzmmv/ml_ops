@@ -26,6 +26,8 @@ secrets/
 secretkeys.py
 
 # 4. Временные файлы, данные и артефакты моделей
+mlruns/
+mlflow.db
 data/
 models/
 tmp/
