@@ -26,7 +26,13 @@ load_dotenv(_ENV_DIR / ".env", override=False)
 S3_BUCKET = os.environ.get("S3_BUCKET")
 S3_KEY = os.environ.get("S3_KEY")
 S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL")
-LOCAL_PATH = Path.cwd().parent.joinpath(os.environ.get("DATA_PATH"))
+DATA_PATH = os.environ.get("DATA_PATH")
+
+
+def _default_local_path() -> Path:
+    if DATA_PATH:
+        return Path.cwd().parent.joinpath(DATA_PATH)
+    return Path("data/train.csv")
 
 
 def _get_s3_client():
@@ -63,7 +69,7 @@ def read_data(
         key: str | None = None,
         local_path: Path | str | None = None,
 ) -> DataFrame | TextFileReader:
-    local_path = Path(local_path) if local_path else LOCAL_PATH
+    local_path = Path(local_path) if local_path else _default_local_path()
     try:
         return read_s3_csv(bucket, key)
     except (BotoCoreError, ClientError, OSError, TimeoutError, BotoReadTimeout,
