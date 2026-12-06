@@ -1,0 +1,24 @@
+# Базовые зависимости для чтения данных и работы с ноутбуками
+jupyterlab>=4.0
+ipykernel>=6.0
+pandas>=2.0
+boto3>=1.28
+botocore>=1.31
+python-dotenv>=1.0
+
+# ML и воспроизводимость
+scikit-learn>=1.3
+numpy>=1.24
+
+# API и приложения
+fastapi>=0.100
+uvicorn[standard]>=0.23
+streamlit>=1.25
+
+# Тестирование и CI
+pytest>=7.4
+httpx>=0.24
+
+# MLflow
+mlflow>=2.7
+
