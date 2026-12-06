@@ -30,29 +30,33 @@
 
 ```text
 .
-├── .gitignore              # исключения окружений, секретов, данных и кэша
-├── README.md               # этот файл
-├── LICENSE                 # лицензия проекта
-├── MLOps_Проект.pdf        # описание курсового проекта (локально, *.pdf в .gitignore)
+├── .gitignore                # исключения окружений, секретов, данных и кэша
+├── README.md                 # этот файл
+├── LICENSE                   # лицензия проекта
+├── MLOps_Проект.pdf          # описание курсового проекта (локально, *.pdf в .gitignore)
 ├── data/
-│ └── train.csv             # локальная копия датасета для fallback (не коммитится)
+│   ├── listings.csv          # локальная копия датасета для fallback (не коммитится)
+│   └── train.csv             # локальная копия датасета для fallback (не коммитится)
 ├── docker/
-│ └── .gitkeep              # Dockerfile — для следующих этапов
+│   └── .gitkeep              # Dockerfile — для следующих этапов
 ├── env/
-│ ├── .env                  # секреты S3 (не коммитится)
-│ ├── environment.yml       # conda-окружение mlops26
-│ ├── requirements.txt      # единый список Python-зависимостей
-│ └── secretkeys.py         # секреты S3 (не коммитится)
+│   ├── .env                  # секреты S3 (не коммитится)
+│   ├── environment.yml       # conda-окружение mlops26
+│   ├── requirements.txt      # единый список Python-зависимостей
+│   └── secretkeys.py         # секреты S3 (не коммитится)
 ├── data/
-│ ├── listings.csv          # локальная копия датасета (не коммитится)
-│ └── train.csv             # локальная копия датасета (не коммитится)
+│   ├── listings.csv          # локальная копия датасета (не коммитится)
+│   └── train.csv             # локальная копия датасета (не коммитится)
 ├── notebooks/
-│ ├── 01_read_data.ipynb    # семинар: чтение данных из S3 + fallback
-│ └── 01_training.ipynb     # baseline: чтение из S3, EDA, обучение, метрики
+│   ├── 01_read_data.ipynb    # семинар: чтение данных из S3 + fallback
+│   ├── 01_training.ipynb     # baseline: чтение из S3, EDA, обучение, метрики
+│   └── 02_pipeline.ipynb     # sklearn Pipeline, сохранение model.pkl
 ├── src/
-│ └── .gitkeep              # Python-скрипты — для следующих этапов
+│   ├── .gitkeep              # Python-скрипты — для следующих этапов
+│   ├── read_data.py          # общий модуль чтения данных из S3 / локального CSV
+│   └── pipeline.py           # построение sklearn Pipeline
 └── tests/
-└── .gitkeep                # unit-тесты — для следующих этапов
+    └── .gitkeep              # unit-тесты (pytest) — этап ДЗ2
 ```
 
 ## 3. Настройка S3
@@ -133,10 +137,12 @@ jupyter lab notebooks/
 ```
 
 - `01_training.ipynb` — читает данные из S3, делит выборку, обучает baseline-модель и считает метрики.
+- `02_pipeline.ipynb` — собирает предобработку и модель в `sklearn.pipeline.Pipeline`, сохраняет `model.pkl`, загружает
+  его и проверяет предсказания.
 
 ---
 
-## 7. Зависимости
+## 6. Зависимости
 
 Основные библиотеки (полный список в `env/requirements.txt`):
 
