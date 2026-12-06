@@ -12,5 +12,22 @@ services:
     command: [ "python", "src/train_pipeline.py" ]
     profiles: [ "train", "full" ]
 
+  api-model:
+    build:
+      context: ..
+      dockerfile: docker/api.dockerfile
+    env_file:
+      - ../env/.env
+    environment:
+      - MODEL_PATH=/app/models/model.pkl
+    volumes:
+      - model_volume:/app/models
+    ports:
+      - "8000:8000"
+    depends_on:
+      train-model:
+        condition: service_completed_successfully
+    profiles: [ "api", "full" ]
+
 volumes:
   model_volume:

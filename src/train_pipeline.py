@@ -52,7 +52,7 @@ def main():
     print(f"Test R2:   {r2:.3f}")
 
     # 6. Сохранение модели и тестовой выборки.joinpath("model.pkl")
-    dir_path = Path.cwd().joinpath(os.environ.get("MODELS_PATH"))
+    dir_path = Path.cwd().joinpath("models")
     dir_path.mkdir(parents=True, exist_ok=True)
     models_path = dir_path.joinpath("model.pkl")
     with models_path.open("wb") as file:
