@@ -172,12 +172,60 @@ python src/evaluate_pipeline.py models/X_test.csv models/y_test.csv --pipeline m
 Затем, выполнить сборку и запуск:
 
 ```bash
-docker compose -f docker/compose.yaml --profile train up --build train-model
+docker compose -f docker/compose.yaml --profile full up --build train-model api-model
 ```
 
 Compose последовательно запускает:
 
 1. Сервис `train` — выполняет обучение и сохраняет `model.pkl` в общий volume;
+2. Сервис `api` — после успешного завершения `train` загружает модель из volume и поднимает FastAPI.
+
+### Проверка API
+
+После запуска отправьте POST-запрос:
+
+```bash
+curl -X POST "http://localhost:8000/predict" \
+     -H "Content-Type: application/json" \
+     -d '{
+       "data": [
+         {
+           "latitude": 51.5,
+           "longitude": -0.1,
+           "accommodates": 4,
+           "bathrooms": 1.0,
+           "bedrooms": 2.0,
+           "beds": 2.0,
+           "minimum_nights": 1.0,
+           "neighbourhood_cleansed": "Wandsworth",
+           "property_type": "Entire rental unit",
+           "room_type": "Entire home/apt"
+         }
+       ]
+     }'
+```
+
+Ответ:
+
+```json
+{
+  "predictions": [
+    <price>
+  ]
+}
+```
+
+Документация интерактивно доступна по адресу:
+
+```text
+http://localhost:8000/docs
+```
+
+### Остановка
+
+```bash
+docker compose down
+```
 
 ---
 
