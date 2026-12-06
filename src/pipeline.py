@@ -46,4 +46,4 @@ def build_pipeline(
     return Pipeline([
         ("prepare", preprocessor),
         ("model", GradientBoostingRegressor(n_estimators=200, random_state=random_state)),
-    ], memory=None)
+    ])

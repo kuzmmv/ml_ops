@@ -1,0 +1,16 @@
+services:
+  train-model:
+    build:
+      context: ..
+      dockerfile: docker/train.dockerfile
+    env_file:
+      - ../env/.env
+    environment:
+      - MODEL_PATH=/app/models/model.pkl
+    volumes:
+      - model_volume:/app/models
+    command: [ "python", "src/train_pipeline.py" ]
+    profiles: [ "train", "full" ]
+
+volumes:
+  model_volume:
