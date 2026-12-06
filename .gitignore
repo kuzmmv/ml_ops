@@ -1,7 +1,6 @@
 # 1. Окружения (Virtual Environments)
 .venv/
 venv/
-env/
 .env/
 .conda/
 *.conda
@@ -24,6 +23,7 @@ build/
 *.key
 credentials.json
 secrets/
+secretkeys.py
 
 # 4. Временные файлы, данные и артефакты моделей
 data/
