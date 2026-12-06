@@ -30,13 +30,9 @@
 
 ```text
 .
-├── .gitignore                # исключения окружений, секретов, данных и кэша
-├── README.md                 # этот файл
-├── LICENSE                   # лицензия проекта
-├── MLOps_Проект.pdf          # описание курсового проекта (локально, *.pdf в .gitignore)
 ├── data/
-│   ├── listings.csv          # локальная копия датасета для fallback (не коммитится)
-│   └── train.csv             # локальная копия датасета для fallback (не коммитится)
+│   ├── listings.csv          # локальная копия датасета (не коммитится)
+│   └── train.csv             # локальная копия датасета (не коммитится)
 ├── docker/
 │   └── .gitkeep              # Dockerfile — для следующих этапов
 ├── env/
@@ -44,19 +40,24 @@
 │   ├── environment.yml       # conda-окружение mlops26
 │   ├── requirements.txt      # единый список Python-зависимостей
 │   └── secretkeys.py         # секреты S3 (не коммитится)
-├── data/
-│   ├── listings.csv          # локальная копия датасета (не коммитится)
-│   └── train.csv             # локальная копия датасета (не коммитится)
+├── models/
+│   └── model.pkl             # Обученная модель
 ├── notebooks/
 │   ├── 01_read_data.ipynb    # семинар: чтение данных из S3 + fallback
 │   ├── 01_training.ipynb     # baseline: чтение из S3, EDA, обучение, метрики
 │   └── 02_pipeline.ipynb     # sklearn Pipeline, сохранение model.pkl
 ├── src/
 │   ├── .gitkeep              # Python-скрипты — для следующих этапов
+│   ├── evaluate_pipeline.py  # оценка сохранённого Pipeline на тесте
+│   ├── pipeline.py           # построение sklearn Pipeline
 │   ├── read_data.py          # общий модуль чтения данных из S3 / локального CSV
-│   └── pipeline.py           # построение sklearn Pipeline
-└── tests/
-    └── .gitkeep              # unit-тесты (pytest) — этап ДЗ2
+│   └── train_pipeline.py     # обучение и сохранение model.pkl
+├── tests/
+│   └── .gitkeep              # unit-тесты (pytest) — этап ДЗ2
+├── .gitignore                # исключения окружений, секретов, данных и кэша
+├── LICENSE                   # лицензия проекта
+├── MLOps_Проект.pdf          # описание курсового проекта (локально, *.pdf в .gitignore)
+└── README.md                 # этот файл
 ```
 
 ## 3. Настройка S3
@@ -72,6 +73,8 @@
 | `S3_BUCKET`         | Имя бакета (по умолчанию `mlops26-course-bucket`)                                   |
 | `S3_KEY`            | Путь к объекту внутри бакета (по умолчанию `prepared/listings.csv`)                 |
 | `S3_ENDPOINT_URL`   | Endpoint S3-совместимого хранилища (по умолчанию `https://storage.yandexcloud.net`) |
+| `JOIN_PATH`         | Путь к данным                                                                       |
+| `MODEL_PATH`        | Путь к модели                                                                       |
 
 ```bash
 # env/.env
@@ -140,9 +143,45 @@ jupyter lab notebooks/
 - `02_pipeline.ipynb` — собирает предобработку и модель в `sklearn.pipeline.Pipeline`, сохраняет `model.pkl`, загружает
   его и проверяет предсказания.
 
+### Python-скрипт (batch-обучение)
+
+```bash
+conda activate mlops26
+python src/train_pipeline.py
+```
+
+Результат:
+
+- `models/model.pkl` — обученный `sklearn.pipeline.Pipeline`;
+- `models/X_test.csv` — тестовые признаки;
+- `models/y_test.csv` — тестовые ответы.
+
+Оценка сохранённого пайплайна:
+
+```bash
+python src/evaluate_pipeline.py models/X_test.csv models/y_test.csv --pipeline models/model.pkl
+```
+
 ---
 
-## 6. Зависимости
+## 6. Docker Compose
+
+### Подготовка
+
+Необходимо убедиться, что в `env/.env` заданы `ACCESS_KEY_ID` и `SECRET_ACCESS_KEY`.
+Затем, выполнить сборку и запуск:
+
+```bash
+docker compose -f docker/compose.yaml --profile train up --build train-model
+```
+
+Compose последовательно запускает:
+
+1. Сервис `train` — выполняет обучение и сохраняет `model.pkl` в общий volume;
+
+---
+
+## 7. Зависимости
 
 Основные библиотеки (полный список в `env/requirements.txt`):
 

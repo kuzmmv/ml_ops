@@ -26,7 +26,7 @@ load_dotenv(_ENV_DIR / ".env", override=False)
 S3_BUCKET = os.environ.get("S3_BUCKET")
 S3_KEY = os.environ.get("S3_KEY")
 S3_ENDPOINT_URL = os.environ.get("S3_ENDPOINT_URL")
-LOCAL_PATH = Path.cwd().parent.joinpath(os.environ.get("JOIN_PATH"))
+LOCAL_PATH = Path.cwd().parent.joinpath(os.environ.get("DATA_PATH"))
 
 
 def _get_s3_client():
