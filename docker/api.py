@@ -15,7 +15,7 @@ import pandas as pd
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-MODEL_PATH = Path(os.environ.get("MODELS_PATH", "/app/models/model.pkl"))
+MODEL_PATH = Path(os.environ.get("MODEL_PATH", "/app/models/model.pkl"))
 
 app = FastAPI(title="MLOps Predictions API")
 

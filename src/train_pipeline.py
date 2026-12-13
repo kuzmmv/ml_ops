@@ -7,7 +7,8 @@
     AWS_ACCESS_KEY_ID / ACCESS_KEY_ID
     AWS_SECRET_ACCESS_KEY / SECRET_ACCESS_KEY
     S3_BUCKET, S3_KEY, S3_ENDPOINT_URL (опционально)
-    MODEL_PATH — куда сохранить model.pkl (по умолчанию src/model.pkl)
+    MODEL_PATH — куда сохранить model.pkl
+                (по умолчанию <корень проекта>/models/model.pkl)
 
 Результат:
     - model.pkl — обученный sklearn Pipeline
@@ -25,8 +26,14 @@ from sklearn.model_selection import train_test_split
 from pipeline import split_features_target, build_pipeline
 from read_data import read_data
 
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_MODEL_PATH = PROJECT_ROOT / "models" / "model.pkl"
+
 
 def main():
+    model_path = Path(
+        os.environ.get("MODEL_PATH", str(DEFAULT_MODEL_PATH))
+    ).expanduser()
     # 1. Чтение данных из S3 (с fallback на data/train.csv)
     df = read_data()
 
@@ -51,17 +58,17 @@ def main():
     print(f"Test MAE:  {mae:.2f}")
     print(f"Test R2:   {r2:.3f}")
 
-    # 6. Сохранение модели и тестовой выборки.joinpath("model.pkl")
-    dir_path = Path.cwd().joinpath("models")
-    dir_path.mkdir(parents=True, exist_ok=True)
-    models_path = dir_path.joinpath("model.pkl")
-    with models_path.open("wb") as file:
+    # 6. Сохранение модели и тестовой выборки рядом с ней
+    model_path.parent.mkdir(parents=True, exist_ok=True)
+    with model_path.open("wb") as file:
         pickle.dump(pipeline, file)
-    print(f"Сохранена модель: {models_path}")
+    print(f"Сохранена модель: {model_path}")
 
-    X_test.to_csv(dir_path.joinpath("X_test.csv"), index=False)
-    y_test.to_frame("price").to_csv(dir_path.joinpath("y_test.csv"), index=False)
-    print("Сохранены X_test.csv и y_test.csv в:", dir_path)
+    X_test.to_csv(model_path.parent / "X_test.csv", index=False)
+    y_test.to_frame("price").to_csv(
+        model_path.parent / "y_test.csv", index=False
+    )
+    print("Сохранены X_test.csv и y_test.csv в:", model_path.parent)
 
 
 if __name__ == "__main__":

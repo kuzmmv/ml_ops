@@ -2,6 +2,7 @@
 
 Запуск:
     streamlit run app.py
+    streamlit run app.py -- --base data/predictions.csv
 
 Приложение принимает CSV с предсказаниями (колонка prediction / predictions /
 predicted / y_pred / price либо первая числовая), показывает число объектов,
@@ -9,6 +10,10 @@ predicted / y_pred / price либо первая числовая), показы
 выборки по распределению. Без загруженных файлов работает на демо-данных.
 """
 
+import argparse
+from pathlib import Path
+
+import altair as alt
 import numpy as np
 import pandas as pd
 import streamlit as st
@@ -19,6 +24,25 @@ HIST_BINS = 30
 st.set_page_config(page_title="Анализ предсказаний", layout="wide")
 
 
+def parse_cli_args():
+    parser = argparse.ArgumentParser(
+        description="Анализ CSV с предсказаниями без загрузки через интерфейс"
+    )
+    parser.add_argument(
+        "--base",
+        type=Path,
+        help="CSV базовой выборки с предсказаниями",
+    )
+    parser.add_argument(
+        "--new",
+        dest="new_csv",
+        type=Path,
+        help="CSV новой выборки для сравнения с базовой",
+    )
+    args, _ = parser.parse_known_args()
+    return args
+
+
 def detect_prediction_column(df: pd.DataFrame) -> str | None:
     for column in PREDICTION_COLUMN_CANDIDATES:
         if column in df.columns and pd.api.types.is_numeric_dtype(df[column]):
@@ -27,13 +51,14 @@ def detect_prediction_column(df: pd.DataFrame) -> str | None:
     return numeric_columns[0] if len(numeric_columns) else None
 
 
-def load_predictions(uploaded_file) -> pd.Series | None:
-    df = pd.read_csv(uploaded_file)
+def load_predictions(source) -> pd.Series | None:
+    df = pd.read_csv(source)
     column = detect_prediction_column(df)
+    source_name = getattr(source, "name", str(source))
     if column is None:
-        st.error(f"В файле `{uploaded_file.name}` нет числовой колонки с предсказаниями.")
+        st.error(f"В файле `{source_name}` нет числовой колонки с предсказаниями.")
         return None
-    st.caption(f"Файл `{uploaded_file.name}`: используется колонка `{column}`.")
+    st.caption(f"Файл `{source_name}`: используется колонка `{column}`.")
     return df[column].dropna().astype(float)
 
 
@@ -74,6 +99,75 @@ def histogram_frame(samples: dict[str, pd.Series]) -> pd.DataFrame:
     return pd.DataFrame(frame, index=labels)
 
 
+def samples_long_frame(samples: dict[str, pd.Series]) -> pd.DataFrame:
+    """Длинная таблица для графиков, сравнивающих несколько выборок."""
+    return pd.concat(
+        [
+            pd.DataFrame({
+                "Выборка": name,
+                "prediction": series.to_numpy(),
+            })
+            for name, series in samples.items()
+        ],
+        ignore_index=True,
+    )
+
+
+def boxplot_chart(samples: dict[str, pd.Series]):
+    return (
+        alt.Chart(samples_long_frame(samples))
+        .mark_boxplot()
+        .encode(
+            x=alt.X("Выборка:N", title=None),
+            y=alt.Y("prediction:Q", title="Предсказание"),
+            color=alt.Color("Выборка:N", legend=None),
+        )
+    )
+
+
+def ecdf_frame(samples: dict[str, pd.Series]) -> pd.DataFrame:
+    """Эмпирическая функция распределения для каждой выборки."""
+    frames = []
+    for name, series in samples.items():
+        values = np.sort(series.to_numpy())
+        frames.append(pd.DataFrame({
+            "Выборка": name,
+            "prediction": values,
+            "share": np.arange(1, len(values) + 1) / len(values),
+        }))
+    return pd.concat(frames, ignore_index=True)
+
+
+def ecdf_chart(samples: dict[str, pd.Series]):
+    return (
+        alt.Chart(ecdf_frame(samples))
+        .mark_line()
+        .encode(
+            x=alt.X("prediction:Q", title="Предсказание"),
+            y=alt.Y(
+                "share:Q",
+                title="Доля объектов",
+                axis=alt.Axis(format=".0%"),
+            ),
+            color=alt.Color("Выборка:N", title="Выборка"),
+            tooltip=[
+                alt.Tooltip("Выборка:N"),
+                alt.Tooltip("prediction:Q", title="Предсказание", format=".2f"),
+                alt.Tooltip("share:Q", title="Доля", format=".1%"),
+            ],
+        )
+    )
+
+
+def quantile_frame(samples: dict[str, pd.Series], points: int = 101) -> pd.DataFrame:
+    """Квантильные кривые на общей сетке вероятностей."""
+    quantiles = np.linspace(0, 1, points)
+    frame = {"Квантиль": quantiles}
+    for name, series in samples.items():
+        frame[name] = series.quantile(quantiles).to_numpy()
+    return pd.DataFrame(frame).set_index("Квантиль")
+
+
 st.title("Анализ предсказаний модели")
 st.write(
     "Загрузите CSV с предсказаниями модели (например, ответы `POST /predict`, "
@@ -84,13 +178,22 @@ st.sidebar.header("Данные")
 base_file = st.sidebar.file_uploader("Базовая выборка (CSV)", type="csv", key="base")
 new_file = st.sidebar.file_uploader("Новая выборка (CSV)", type="csv", key="new")
 
+cli_args = parse_cli_args()
+for label, path in (("базовой", cli_args.base), ("новой", cli_args.new_csv)):
+    if path is not None and not path.is_file():
+        st.error(f"CSV-файл {label} выборки не найден: `{path}`")
+        st.stop()
+
+base_source = base_file if base_file is not None else cli_args.base
+new_source = new_file if new_file is not None else cli_args.new_csv
+
 samples: dict[str, pd.Series] = {}
-if base_file is not None:
-    series = load_predictions(base_file)
+if base_source is not None:
+    series = load_predictions(base_source)
     if series is not None:
         samples["Базовая"] = series
-if new_file is not None:
-    series = load_predictions(new_file)
+if new_source is not None:
+    series = load_predictions(new_source)
     if series is not None:
         samples["Новая"] = series
 
@@ -108,6 +211,20 @@ st.subheader("Распределение предсказаний")
 for name, series in samples.items():
     st.markdown(f"**{name} выборка**")
     st.bar_chart(histogram_frame({name: series}), y_label="доля объектов")
+
+st.subheader("Box plot")
+st.altair_chart(boxplot_chart(samples), width="stretch")
+
+st.subheader("Эмпирическая функция распределения")
+st.altair_chart(ecdf_chart(samples), width="stretch")
+
+st.subheader("Квантильные кривые")
+st.line_chart(
+    quantile_frame(samples),
+    width="stretch",
+    x_label="Квантиль",
+    y_label="Предсказание",
+)
 
 if len(samples) == 2:
     st.subheader("Сравнение базовой и новой выборок")
