@@ -3,9 +3,9 @@
 import pandas as pd
 from botocore.exceptions import ClientError
 
-import read_data as read_data_module
-from pipeline import split_features_target
-from read_data import read_data
+import src.read_data as read_data_module
+from src.pipeline import split_features_target
+from src.read_data import read_data
 
 
 def test_split_features_target_drops_service_columns(small_df):

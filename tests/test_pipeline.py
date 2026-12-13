@@ -3,8 +3,7 @@
 import pickle
 
 import numpy as np
-
-from pipeline import build_pipeline, split_features_target
+from src.pipeline import build_pipeline, split_features_target
 
 
 def _fit_small_pipeline(small_df):

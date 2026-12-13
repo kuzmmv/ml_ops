@@ -3,13 +3,15 @@
 import importlib.util
 import pickle
 import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from pipeline import build_pipeline, split_features_target
+from src.pipeline import build_pipeline, split_features_target
 
-API_PATH = "docker/api.py"
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+API_PATH = PROJECT_ROOT / "docker" / "api.py"
 
 
 @pytest.fixture()
@@ -23,7 +25,7 @@ def api_client(monkeypatch, tmp_path, small_df):
     with model_path.open("wb") as file:
         pickle.dump(pipeline, file)
 
-    monkeypatch.setenv("MODELS_PATH", str(model_path))
+    monkeypatch.setenv("MODEL_PATH", str(model_path))
 
     spec = importlib.util.spec_from_file_location("api_under_test", API_PATH)
     api_module = importlib.util.module_from_spec(spec)

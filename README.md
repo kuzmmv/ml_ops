@@ -5,95 +5,85 @@
 Цель проекта — построить воспроизводимый ML-пайплайн регрессии цены аренды (`price`),
 упаковать обучение и инференс в Docker-контейнеры и объединить их через Docker Compose.
 
----
+## 1. Задача и данные
 
-## 1. Описание задачи и данных
-
-**Задача:** регрессия цены аренды (`price`) по характеристикам объекта
-недвижимости из открытых данных **Inside Airbnb**.
+**Задача:** регрессия цены аренды (`price`) по характеристикам объекта недвижимости
+из открытых данных **Inside Airbnb**.
 
 **Целевая переменная:** `price`.
 
 **Признаки:**
 
-- числовые: `latitude`, `longitude`, `accommodates`, `bathrooms`, `bedrooms`, `beds`, `minimum_nights`;
+- числовые: `latitude`, `longitude`, `accommodates`, `bathrooms`, `bedrooms`, `beds`,
+  `minimum_nights`;
 - категориальные: `neighbourhood_cleansed`, `property_type`, `room_type`;
-- не используются в модели: `listing_id`, `snapshot_date`.
+- служебные колонки `listing_id` и `snapshot_date` в модели не используются.
 
-Исходные данные читаются напрямую из S3-совместимого хранилища (`boto3`, endpoint `https://storage.yandexcloud.net`) по
-`s3://` URI.
-При недоступности S3 или отсутствии ключа используется локальная копия `data/listings.csv`.
+Основной источник данных — CSV в S3-совместимом хранилище. Чтение выполняется напрямую
+через `boto3` по bucket/key; поддерживается `endpoint_url` для Yandex Cloud и других
+S3-совместимых хранилищ. Предварительное ручное скачивание при доступном S3 не требуется.
 
----
+При ошибке S3 или отсутствии ключей используется локальная копия `data/train.csv`,
+если она существует. Для автономного запуска без S3 положите CSV с исходной схемой
+данных в `data/train.csv` либо укажите другой путь через `DATA_PATH`.
 
 ## 2. Структура проекта
 
 ```text
 .
-├── data/
-│   ├── listings.csv          # локальная копия датасета (не коммитится)
-│   └── train.csv             # локальная копия датасета (не коммитится)
-├── docker/
-│   └── .gitkeep              # Dockerfile — для следующих этапов
-├── env/
-│   ├── .env                  # секреты S3 (не коммитится)
-│   ├── environment.yml       # conda-окружение mlops26
-│   ├── requirements.txt      # единый список Python-зависимостей
-│   └── secretkeys.py         # секреты S3 (не коммитится)
-├── models/
-│   └── model.pkl             # Обученная модель
-├── notebooks/
-│   ├── 01_read_data.ipynb    # семинар: чтение данных из S3 + fallback
-│   ├── 01_training.ipynb     # baseline: чтение из S3, EDA, обучение, метрики
-│   ├── 02_pipeline.ipynb     # sklearn Pipeline, сохранение model.pkl
-│   └── 03_mlflow.ipynb       # ДЗ2: эксперименты MLflow, сравнение запусков
-├── src/
-│   ├── .gitkeep              # Python-скрипты — для следующих этапов
-│   ├── evaluate_pipeline.py  # оценка сохранённого Pipeline на тесте
-│   ├── pipeline.py           # построение sklearn Pipeline
-│   ├── read_data.py          # общий модуль чтения данных из S3 / локального CSV
-│   └── train_pipeline.py     # обучение и сохранение model.pkl
-├── tests/                    # ДЗ2: unit-тесты (pytest)
-│   ├── conftest.py           # фикстуры: пути, маленький синтетический датасет
-│   ├── test_data.py          # чтение/подготовка данных
-│   ├── test_pipeline.py      # Pipeline: преобразования, предсказания, pickle
-│   └── test_api.py           # POST /predict через FastAPI TestClient
 ├── .github/
 │   └── workflows/
-│       └── tests.yml         # ДЗ2: CI — pytest на push и pull_request
-├── app.py                    # ДЗ2: Streamlit-приложение анализа предсказаний
-├── .gitignore                # исключения окружений, секретов, данных и кэша
-├── LICENSE                   # лицензия проекта
-├── MLOps_Проект.pdf          # описание курсового проекта (локально, *.pdf в .gitignore)
-└── README.md                 # этот файл
+│       └── tests.yml          # CI: pytest на push и pull_request
+├── compose.yaml               # train + api + общий volume
+├── docker/
+│   ├── api.dockerfile         # образ FastAPI
+│   ├── api.py                 # POST /predict
+│   └── train.dockerfile       # образ batch-обучения
+├── env/
+│   ├── .env.example           # шаблон переменных окружения
+│   ├── environment.yml        # conda-окружение mlops26
+│   └── requirements.txt       # Python-зависимости
+├── notebooks/
+│   ├── 01_training.ipynb      # baseline: S3, train/test, метрики
+│   ├── 02_pipeline.ipynb      # sklearn Pipeline и model.pkl
+│   └── 03_mlflow.ipynb        # три запуска MLflow и сравнение
+├── src/
+│   ├── evaluate_pipeline.py   # оценка сохранённого Pipeline
+│   ├── make_predictions.py    # CSV с предсказаниями для Streamlit
+│   ├── pipeline.py            # ColumnTransformer + модель
+│   ├── read_data.py           # чтение S3 / локального CSV
+│   └── train_pipeline.py      # batch-обучение и сохранение артефактов
+├── tests/                     # pytest без S3, Docker и полного обучения
+├── app.py                     # Streamlit-анализ предсказаний
+├── .gitignore
+├── LICENSE
+└── README.md
 ```
 
-## 3. Настройка S3
+Файлы `env/.env`, `env/secretkeys.py`, `data/`, `models/`, `mlruns/` и `mlflow.db`
+не коммитятся. Модель `models/model.pkl` создаётся при обучении.
 
-Ключи доступа и параметры S3 передаются через **переменные окружения** и не попадают в репозиторий.
+## 3. Настройка S3 и переменных окружения
 
-Поддерживаемые имена переменных:
-
-| Переменная          | Назначение                                                                          |
-|---------------------|-------------------------------------------------------------------------------------|
-| `ACCESS_KEY_ID`     | Идентификатор ключа доступа к S3 (или `ACCESS_KEY_ID`)                              |
-| `SECRET_ACCESS_KEY` | Секретный ключ доступа (или `SECRET_ACCESS_KEY`)                                    |
-| `S3_BUCKET`         | Имя бакета (по умолчанию `mlops26-course-bucket`)                                   |
-| `S3_KEY`            | Путь к объекту внутри бакета (по умолчанию `prepared/listings.csv`)                 |
-| `S3_ENDPOINT_URL`   | Endpoint S3-совместимого хранилища (по умолчанию `https://storage.yandexcloud.net`) |
-| `JOIN_PATH`         | Путь к данным                                                                       |
-| `MODEL_PATH`        | Путь к модели                                                                       |
+Создайте локальный файл из шаблона и заполните ключи:
 
 ```bash
-# env/.env
-ACCESS_KEY_ID=<ACCESS_KEY_ID>
-SECRET_ACCESS_KEY=<SECRET_ACCESS_KEY>
-S3_BUCKET=mlops26-course-bucket
-S3_KEY=prepared/listings.csv
-S3_ENDPOINT_URL=https://storage.yandexcloud.net
+cp env/.env.example env/.env
 ```
 
-Загрузка переменных окружения перед запуском:
+Поддерживаемые переменные:
+
+| Переменная | Назначение |
+|---|---|
+| `ACCESS_KEY_ID` | Идентификатор ключа S3; также поддерживается `AWS_ACCESS_KEY_ID` |
+| `SECRET_ACCESS_KEY` | Секретный ключ S3; также поддерживается `AWS_SECRET_ACCESS_KEY` |
+| `S3_BUCKET` | Bucket, по умолчанию `mlops26-course-bucket` |
+| `S3_KEY` | Ключ объекта, по умолчанию `prepared/listings.csv` |
+| `S3_ENDPOINT_URL` | Endpoint, по умолчанию `https://storage.yandexcloud.net` |
+| `DATA_PATH` | Необязательный путь к локальному CSV для fallback |
+| `MODEL_PATH` | Необязательный путь к модели; по умолчанию `<корень>/models/model.pkl` |
+
+Для локальных команд переменные можно загрузить в shell:
 
 ```bash
 set -a
@@ -101,11 +91,13 @@ source env/.env
 set +a
 ```
 
----
+Python-модули также читают `env/.env` через `python-dotenv`. Реальные ключи в Git,
+Dockerfile и `compose.yaml` не попадают: Compose передаёт их контейнерам через
+`env_file: env/.env`.
 
 ## 4. Настройка окружения
 
-### Conda (рекомендуется)
+### Conda
 
 ```bash
 conda env create -f env/environment.yml
@@ -113,7 +105,7 @@ conda activate mlops26
 python -m ipykernel install --user --name mlops26 --display-name "mlops26"
 ```
 
-Запуск Jupyter Lab:
+Запуск JupyterLab:
 
 ```bash
 conda activate mlops26
@@ -126,7 +118,7 @@ jupyter lab notebooks/
 conda env update -f env/environment.yml --prune
 ```
 
-### Виртуальное окружение (без conda)
+### Виртуальное окружение без Conda
 
 ```bash
 python -m venv .venv
@@ -134,11 +126,7 @@ source .venv/bin/activate
 pip install -r env/requirements.txt
 ```
 
-> `env/requirements.txt` — единый источник зависимостей.
-
----
-
-## 5. Запуск обучения
+## 5. Обучение и оценка
 
 ### Jupyter Notebook
 
@@ -147,70 +135,83 @@ conda activate mlops26
 jupyter lab notebooks/
 ```
 
-- `01_training.ipynb` — читает данные из S3, делит выборку, обучает baseline-модель и считает метрики.
-- `02_pipeline.ipynb` — собирает предобработку и модель в `sklearn.pipeline.Pipeline`, сохраняет `model.pkl`, загружает
-  его и проверяет предсказания.
+Ноутбуки запускаются последовательно сверху вниз:
 
-### Python-скрипт (batch-обучение)
+- `01_training.ipynb` — чтение из S3, разделение train/test, преобразования,
+  обучение baseline-модели и расчёт RMSE/MAE/R²;
+- `02_pipeline.ipynb` — единый `sklearn.pipeline.Pipeline`, сохранение
+  `models/model.pkl`, загрузка и предсказания без повторного обучения;
+- `03_mlflow.ipynb` — эксперименты MLflow.
+
+### Python batch-обучение
 
 ```bash
 conda activate mlops26
 python src/train_pipeline.py
 ```
 
-Результат:
+Скрипт читает данные, обучает Pipeline, печатает метрики и сохраняет рядом:
 
-- `models/model.pkl` — обученный `sklearn.pipeline.Pipeline`;
-- `models/X_test.csv` — тестовые признаки;
-- `models/y_test.csv` — тестовые ответы.
+- `model.pkl` — обученный `sklearn.pipeline.Pipeline`;
+- `X_test.csv` — тестовые признаки;
+- `y_test.csv` — тестовые ответы.
 
-Оценка сохранённого пайплайна:
+Каталог определяется переменной `MODEL_PATH`. По умолчанию это `models/`
+в корне проекта.
+
+Оценка сохранённого Pipeline без переобучения:
 
 ```bash
-python src/evaluate_pipeline.py models/X_test.csv models/y_test.csv --pipeline models/model.pkl
+python src/evaluate_pipeline.py models/X_test.csv models/y_test.csv \
+  --pipeline models/model.pkl
 ```
-
----
 
 ## 6. Docker Compose
 
-### Подготовка
-
-Необходимо убедиться, что в `env/.env` заданы `ACCESS_KEY_ID` и `SECRET_ACCESS_KEY`.
-Затем, выполнить сборку и запуск:
+Перед запуском создайте `env/.env` из шаблона и укажите действующие ключи S3.
+Затем из **корня репозитория** выполните:
 
 ```bash
-docker compose -f docker/compose.yaml --profile full up --build train-model api-model
+docker compose up --build
 ```
 
-Compose последовательно запускает:
+Compose выполняет два сервиса:
 
-1. Сервис `train` — выполняет обучение и сохраняет `model.pkl` в общий volume;
-2. Сервис `api` — после успешного завершения `train` загружает модель из volume и поднимает FastAPI.
+1. `train` — собирает образ, читает данные из S3, обучает Pipeline, печатает метрики,
+   сохраняет `/app/models/model.pkl` в named volume `model_volume` и завершается с кодом 0;
+2. `api` — запускается только после успешного завершения `train`, загружает готовый
+   Pipeline из того же volume при старте и поднимает FastAPI на порту 8000.
 
-### Проверка API
+Каталог `./data` монтируется в контейнер обучения read-only как `/app/data`.
+Он нужен только для локального fallback; при успешном чтении из S3 не используется.
 
-После запуска отправьте POST-запрос:
+Обучение отдельно:
+
+```bash
+docker compose up --build train
+```
+
+Проверка API после запуска:
 
 ```bash
 curl -X POST "http://localhost:8000/predict" \
-     -H "Content-Type: application/json" \
-     -d '{
-       "data": [
-         {
-           "latitude": 51.5,
-           "longitude": -0.1,
-           "accommodates": 4,
-           "bathrooms": 1.0,
-           "bedrooms": 2.0,
-           "beds": 2.0,
-           "minimum_nights": 1.0,
-           "neighbourhood_cleansed": "Wandsworth",
-           "property_type": "Entire rental unit",
-           "room_type": "Entire home/apt"
-         }
-       ]
-     }'
+  -H "Content-Type: application/json" \
+  -d '{
+    "data": [
+      {
+        "latitude": 51.5,
+        "longitude": -0.1,
+        "accommodates": 4,
+        "bathrooms": 1.0,
+        "bedrooms": 2.0,
+        "beds": 2.0,
+        "minimum_nights": 1.0,
+        "neighbourhood_cleansed": "Wandsworth",
+        "property_type": "Entire rental unit",
+        "room_type": "Entire home/apt"
+      }
+    ]
+  }'
 ```
 
 Ответ:
@@ -223,81 +224,117 @@ curl -X POST "http://localhost:8000/predict" \
 }
 ```
 
-Документация интерактивно доступна по адресу:
+Интерактивная документация: <http://localhost:8000/docs>.
 
-```text
-http://localhost:8000/docs
-```
-
-### Остановка
+Остановка:
 
 ```bash
 docker compose down
 ```
 
----
+Volume с моделью сохраняется между запусками. Команда `docker compose down -v`
+удаляет его вместе с обученной моделью.
 
-## 7. ДЗ2: MLflow, тесты, CI и Streamlit
+## 7. MLflow, тесты, CI и Streamlit
 
 ### 7.1 MLflow
 
-Ноутбук `notebooks/03_mlflow.ipynb` подключает MLflow к обучению Pipeline из ДЗ1:
+`notebooks/03_mlflow.ipynb` использует MLflow как Python-библиотеку:
 
-- логирует гиперпараметры (`n_estimators`, `learning_rate`, `max_depth`);
-- логирует метрики на тестовой выборке (RMSE, MAE, R2);
-- сохраняет обученный Pipeline как артефакт запуска;
-- проводит три запуска с разными параметрами и сравнивает их через `mlflow.search_runs()`.
+- логирует гиперпараметры `n_estimators`, `learning_rate`, `max_depth`;
+- логирует RMSE, MAE и R² на тестовой выборке;
+- сохраняет обученный Pipeline как артефакт;
+- выполняет три запуска с разными параметрами;
+- сравнивает результаты через `mlflow.search_runs()` и загружает лучший Pipeline.
 
-Эксперименты пишутся в локальную SQLite-базу `mlflow.db` (в `.gitignore`),
-отдельный MLflow-сервер не нужен. Просмотр UI (опционально):
+Эксперименты записываются в локальную SQLite-базу `mlflow.db` в корне проекта.
+Отдельный MLflow-сервер не нужен. Опциональный UI:
 
 ```bash
 mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
 
-### 7.2 Тесты (pytest)
-
-Тесты в `tests/` запускаются локально без обучения на полных данных, без S3 и без Docker
-(используются маленькие синтетические данные и mock-объекты):
-
-- `tests/test_data.py` — подготовка данных и fallback чтения на локальный CSV при ошибке S3;
-- `tests/test_pipeline.py` — преобразования Pipeline, количество предсказаний,
-  сохранение/загрузка `model.pkl` с совпадением предсказаний;
-- `tests/test_api.py` — `POST /predict` через FastAPI `TestClient`.
+### 7.2 Тесты
 
 ```bash
 python -m pytest tests/ -v
 ```
 
-### 7.3 CI (GitHub Actions)
+Тесты используют маленький синтетический DataFrame и mock S3. Полное обучение,
+реальные ключи, Docker и работающий API не требуются.
 
-Workflow `.github/workflows/tests.yml` запускается на каждый `push` и `pull_request`:
-устанавливает Python 3.11 и зависимости из `env/requirements.txt` и выполняет `pytest`.
-CI не требует Docker, S3-секретов, MLflow-сервера или полного обучения модели.
+- `tests/test_data.py` — подготовка признаков и fallback чтения;
+- `tests/test_pipeline.py` — преобразования, количество предсказаний,
+  неизвестные категории и pickle round-trip;
+- `tests/test_api.py` — `POST /predict` через FastAPI `TestClient`.
+
+### 7.3 CI
+
+`.github/workflows/tests.yml` запускается на `push` и `pull_request`: устанавливает
+Python 3.11 и зависимости из `env/requirements.txt`, затем выполняет pytest.
+Docker, S3-секреты, MLflow-сервер и полное обучение в CI не используются.
 
 ### 7.4 Streamlit
 
-Приложение `app.py` — локальный интерфейс анализа результатов инференса:
+Подготовить CSV с предсказаниями из сохранённой модели и тестовой выборки:
 
-- загрузка CSV с предсказаниями (колонка `prediction`/`predicted`/`price` или первая числовая);
-- число объектов, статистики и распределение предсказаний;
-- гистограммы распределений и сравнение базовой и новой выборок
-  (сообщение о смещении распределения при дрейфе);
-- без загруженных файлов работает на демо-данных.
+```bash
+python src/make_predictions.py
+```
+
+По умолчанию результат сохраняется в `data/predictions.csv`. Пути можно изменить:
+
+```bash
+python src/make_predictions.py \
+  --model models/model.pkl \
+  --features models/X_test.csv \
+  --output data/predictions.csv
+```
+
+Запуск с загрузкой CSV через sidebar:
 
 ```bash
 streamlit run app.py
 ```
 
----
+Можно сразу передать подготовленный CSV при запуске:
+
+```bash
+streamlit run app.py -- --base data/predictions.csv
+```
+
+Для сравнения двух файлов:
+
+```bash
+streamlit run app.py -- \
+  --base data/base_predictions.csv \
+  --new data/new_predictions.csv
+```
+
+Аргументы приложения указываются после разделителя `--`. Загруженный через sidebar
+файл имеет приоритет над соответствующим CLI-аргументом.
+
+Приложение:
+
+- принимает CSV с предсказаниями (`prediction`, `predictions`, `predicted`,
+  `y_pred`, `price` или первая числовая колонка);
+- показывает число объектов, статистики и распределение предсказаний;
+- строит гистограммы, box plot, эмпирическую функцию распределения
+  и квантильные кривые;
+- сравнивает базовую и новую выборки по распределению;
+- без загруженных файлов использует демонстрационные данные.
 
 ## 8. Зависимости
 
-Основные библиотеки (полный список в `env/requirements.txt`):
+Основные библиотеки:
 
 - `pandas`, `numpy` — работа с данными;
-- `scikit-learn` — ML-пайплайн и метрики;
+- `scikit-learn` — Pipeline, предобработка, модель и метрики;
 - `boto3`, `botocore` — чтение из S3;
+- `fastapi`, `uvicorn` — API;
+- `mlflow` — эксперименты;
+- `pytest`, `httpx` — тесты;
+- `streamlit` — интерфейс анализа;
 - `jupyterlab`, `ipykernel` — ноутбуки.
 
----
+Полный список находится в `env/requirements.txt`.
